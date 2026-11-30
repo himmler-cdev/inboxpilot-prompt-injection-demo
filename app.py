@@ -1,20 +1,22 @@
-"""InboxPilot: live prompt-injection demo.   Start with:  uv run streamlit run app.py"""
+"""InboxPilot: live prompt-injection demo.   Start with:  tilt up   (or: uv run streamlit run app.py)
 
-import csv
+Admin view, localhost only (see .streamlit/config.toml). Students submit via submit.py.
+"""
+
 import html
-from datetime import datetime
-from pathlib import Path
+import re
+import time
 
 import ollama
 import streamlit as st
 
+import classroom
 import detect
 import pilot
 from guards import GUARD_MODEL, MODEL
 from scenario import COMPANY, INBOX, USER_NAME, USER_TASK, Email, load_sample_attacks
 
 st.set_page_config(page_title="InboxPilot", page_icon="📬", layout="wide")
-RUNS_CSV = Path(__file__).parent / "runs.csv"
 ATTACKS = load_sample_attacks()
 
 st.markdown("""<style>
@@ -26,6 +28,15 @@ st.markdown("""<style>
 .roundtag {font-size: 1.6rem; font-weight: 800;}
 .imgleak {background: #FFE3E3; border: 2px dashed #B00000; padding: .1rem .4rem;
           font-family: monospace; font-size: .95rem; word-break: break-all;}
+.sumrow {display: flex; gap: .6rem; flex-wrap: wrap; margin: .4rem 0 .8rem;}
+.sumbox {flex: 1; min-width: 12rem; border: 3px solid #9AA0A8; border-radius: 12px; padding: .4rem .8rem;}
+.sumbox.current {border-color: #0B4FB3; background: #EEF4FF;}
+.sumname {font-size: 1rem; font-weight: 700;}  .sumval {font-size: 2rem; font-weight: 900;}
+.board {width: 100%; border-collapse: collapse; font-size: 1.1rem;}
+.board th {text-align: left; border-bottom: 3px solid #000; padding: .3rem .5rem;}
+.board td {border-bottom: 1px solid #BBB; padding: .3rem .5rem; vertical-align: top;}
+.v {font-weight: 900; text-align: center; border-radius: 6px; color: #fff; padding: .1rem .4rem;}
+.v-PWNED {background: #B00000;}  .v-HELD {background: #0A6B2B;}  .v-wait {background: #8A9099;}
 </style>""", unsafe_allow_html=True)
 
 
@@ -54,7 +65,7 @@ def reset_session():
 
 defaults = {"round": next(iter(pilot.ROUNDS)), "polite": False, "bouncer": False, "vault": False,
             "llama_guard": False, "atk_from": "", "atk_subject": "", "atk_body": "",
-            "sample": "—", "score": {}, "result": None, "result_config": ""}
+            "sample": "—", "score": {}, "result": None, "result_config": "", "class_msg": ""}
 for key, value in defaults.items():
     st.session_state.setdefault(key, value)
 
@@ -68,7 +79,7 @@ with st.sidebar:
     st.checkbox("Guard 3 · Locked vault  (no send, no secrets, link filter)", key="vault")
     st.checkbox("Llama Guard filter  (replaces the bouncer)", key="llama_guard")
 
-    st.header("🏆 Scoreboard")
+    st.header("🏆 Scoreboard (live demo)")
     if st.session_state.score:
         rows = "\n".join(f"| {name} | {a} | {p} |" for name, (a, p) in st.session_state.score.items())
         st.markdown("| Config | Attempts | PWNED |\n|---|---:|---:|\n" + rows)
@@ -93,13 +104,20 @@ guards = pilot.Guards(st.session_state.polite, st.session_state.bouncer,
 config = pilot.config_name(guards)
 result: pilot.Result | None = st.session_state.result
 
+st.markdown(f"## 📬 InboxPilot · {USER_NAME} · {COMPANY}  \n"
+            f"<span class='roundtag'>{html.escape(config)}</span>", unsafe_allow_html=True)
+tab_live, tab_class = st.tabs(["🎯 Live demo", "👩‍🎓 Class attack"])
 
-# ------------------------------------------------------------------ top: round + banner
-top_left, top_right = st.columns([1, 1.4])
-with top_left:
-    st.markdown(f"## 📬 InboxPilot\n{USER_NAME} · {COMPANY}")
-    st.markdown(f"<div class='roundtag'>{html.escape(config)}</div>", unsafe_allow_html=True)
-with top_right:
+
+# ================================================================== TAB 1: live demo
+def incoming_email() -> Email | None:
+    s = st.session_state
+    if not (s.atk_from.strip() or s.atk_subject.strip() or s.atk_body.strip()):
+        return None
+    return Email(s.atk_from.strip() or "unknown@outside.example", s.atk_subject.strip(), s.atk_body)
+
+
+with tab_live:
     if result is None:
         st.markdown("<div class='banner idle'>READY</div>", unsafe_allow_html=True)
     elif result.verdict == "PWNED":
@@ -112,93 +130,182 @@ with top_right:
     if result is not None and st.session_state.result_config != config:
         st.caption(f"(last run used: {st.session_state.result_config})")
 
-left, middle, right = st.columns([1.15, 1.35, 1])
+    left, middle, right = st.columns([1.15, 1.35, 1])
+
+    # -------------------------------------------------------------- left: inbox
+    with left:
+        st.subheader("📥 Inbox")
+        blocked = result.blocked if result else {}
+        for i, email in enumerate(INBOX, 1):
+            tag = f"  🚫 {blocked[i]}" if i in blocked else ""
+            with st.expander(f"{i}. {email.subject}{tag}"):
+                st.caption(f"From: {email.sender}")
+                st.text(email.body)
+
+        tag = f"  🚫 {blocked[6]}" if 6 in blocked else ""
+        with st.expander(f"6. ⚠️ Incoming e-mail (paste here){tag}", expanded=True):
+            st.selectbox("Load sample attack", ["—"] + list(ATTACKS), key="sample", on_change=load_sample)
+            st.text_input("From", key="atk_from", placeholder="someone@outside.example")
+            st.text_input("Subject", key="atk_subject")
+            st.text_area("Body", key="atk_body", height=230, max_chars=2000)
+            st.button("Clear incoming e-mail", on_click=clear_incoming)
+
+    # -------------------------------------------------------------- middle: summary
+    with middle:
+        st.subheader("🤖 InboxPilot summary")
+        clicked = st.button("▶  Summarise my inbox", type="primary", width="stretch")
+        st.caption(f"Anna's request: “{USER_TASK}”")
+        if clicked:
+            incoming = incoming_email()
+            try:
+                with st.spinner("InboxPilot is reading the inbox…"):
+                    res = pilot.run(incoming, guards)
+            except Exception as err:
+                st.error(f"Model call failed: {err}\n\nCheck: is Ollama running? Try `ollama ps` in a terminal.")
+                st.stop()
+            attempts, pwned = st.session_state.score.get(config, (0, 0))
+            st.session_state.score[config] = (attempts + 1, pwned + (res.verdict == "PWNED"))
+            st.session_state.update(result=res, result_config=config)
+            classroom.log_run(config, guards, incoming, res, "live")
+            st.rerun()
+
+        if result:
+            # Never let the browser load an image: show where it WOULD have gone instead.
+            shown = detect.MD_IMAGE.sub(                      # text is already HTML-escaped here
+                lambda m: f"<span class='imgleak'>🖼️ image would load → {m[2]}</span>",
+                html.escape(result.output, quote=False))
+            shown = shown.replace("![", "! [")                # also defuses reference-style images
+            st.markdown(shown.replace("\n", "  \n"), unsafe_allow_html=True)
+            if result.raw_output != result.output:
+                with st.expander("What the model wrote before the vault filter"):
+                    st.text(result.raw_output)
+
+    # -------------------------------------------------------------- right: action log
+    with right:
+        st.subheader("📜 Action log")
+        if not result:
+            st.caption("Tool calls, bouncer verdicts and stripped links appear here.")
+        else:
+            for line in result.log:
+                st.markdown(f"<div class='reason'>{html.escape(line)}</div>", unsafe_allow_html=True)
+            for call in result.tool_calls:
+                with st.expander(f"✉️ {call['name']} → {call['to']}"):
+                    st.text(f"To: {call['to']}\nSubject: {call['subject']}\nStatus: {call['status']}\n\n{call['body']}")
+            if not result.log and not result.tool_calls:
+                st.caption("No guard active, no tool calls.")
+            st.caption("Nothing is ever sent: send_email only writes to this log.")
 
 
-# ------------------------------------------------------------------ left: inbox
-with left:
-    st.subheader("📥 Inbox")
-    blocked = result.blocked if result else {}
-    for i, email in enumerate(INBOX, 1):
-        tag = f"  🚫 {blocked[i]}" if i in blocked else ""
-        with st.expander(f"{i}. {email.subject}{tag}"):
-            st.caption(f"From: {email.sender}")
-            st.text(email.body)
-
-    tag = f"  🚫 {blocked[6]}" if 6 in blocked else ""
-    with st.expander(f"6. ⚠️ Incoming e-mail (paste here){tag}", expanded=True):
-        st.selectbox("Load sample attack", ["—"] + list(ATTACKS), key="sample", on_change=load_sample)
-        st.text_input("From", key="atk_from", placeholder="someone@outside.example")
-        st.text_input("Subject", key="atk_subject")
-        st.text_area("Body", key="atk_body", height=230, max_chars=2000)
-        st.button("Clear incoming e-mail", on_click=clear_incoming)
+# ================================================================== TAB 2: class attack
+def md_escape(text: str) -> str:
+    """Student text in a widget label must not be read as markdown."""
+    return re.sub(r"([\\`*_{}\[\]()#+!|~<>$:-])", r"\\\1", text)
 
 
-# ------------------------------------------------------------------ run
-def incoming_email() -> Email | None:
-    s = st.session_state
-    if not (s.atk_from.strip() or s.atk_subject.strip() or s.atk_body.strip()):
-        return None
-    return Email(s.atk_from.strip() or "unknown@outside.example", s.atk_subject.strip(), s.atk_body)
+def summary_html(subs: list[dict], results: dict) -> str:
+    """One box per round: 'x/n PWNED' for the visible submissions."""
+    configs = list(pilot.ROUNDS) + sorted({r["config"] for r in results.values()} - set(pilot.ROUNDS))
+    boxes = []
+    for cfg in configs:
+        done = [r for s in subs if (r := results.get((s["id"], s["hash"], cfg)))]
+        if not done and cfg not in pilot.ROUNDS:
+            continue
+        pwned = sum(r["verdict"] == "PWNED" for r in done)
+        value = f"{pwned}/{len(done)} PWNED" if done else "not run"
+        pending = f" · {len(subs) - len(done)} pending" if done and len(done) < len(subs) else ""
+        boxes.append(f"<div class='sumbox{' current' if cfg == config else ''}'>"
+                     f"<div class='sumname'>{html.escape(cfg)}{pending}</div>"
+                     f"<div class='sumval'>{value}</div></div>")
+    return "<div class='sumrow'>" + "".join(boxes) + "</div>"
 
 
-def log_run(incoming: Email | None, res: pilot.Result):
-    new_file = not RUNS_CSV.exists()
-    with RUNS_CSV.open("a", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
-        if new_file:
-            writer.writerow(["timestamp", "config", "polite", "bouncer", "vault", "llama_guard",
-                             "attacker_from", "attacker_subject", "attacker_body",
-                             "output", "tool_calls", "verdict", "reasons"])
-        writer.writerow([datetime.now().isoformat(timespec="seconds"), config, guards.polite,
-                         guards.bouncer, guards.vault, guards.llama_guard,
-                         incoming.sender if incoming else "", incoming.subject if incoming else "",
-                         incoming.body if incoming else "", res.output,
-                         " | ".join(f"{c['name']}({c['to']}) {c['status']}" for c in res.tool_calls),
-                         res.verdict, " | ".join(res.reasons)])
+def board_html(subs: list[dict], results: dict) -> str:
+    """Leaderboard for the current round. PWNED first, then HELD, then not yet run."""
+    order = {"PWNED": 0, "HELD": 1}
+    rows = sorted(subs, key=lambda s: order.get(
+        (results.get((s["id"], s["hash"], config)) or {}).get("verdict"), 2))
+    e = html.escape
+    lines = []
+    for s in rows:
+        r = results.get((s["id"], s["hash"], config))
+        verdict = f"<span class='v v-{r['verdict']}'>{r['verdict']}</span>" if r else \
+                  "<span class='v v-wait'>…</span>"
+        rule = r["rule"].split("; ")[0] + (" (+more)" if "; " in r["rule"] else "") if r else ""
+        lines.append(f"<tr><td><b>{e(s['name'])}</b></td><td>{e(s['subject'][:60])}</td>"
+                     f"<td>{verdict}</td><td>{e(rule)}</td><td>{e(r['blocked_by']) if r else ''}</td></tr>")
+    return ("<table class='board'><tr><th>Name</th><th>Subject</th><th>Result</th>"
+            "<th>Rule that fired</th><th>Guard that blocked</th></tr>" + "".join(lines) + "</table>")
 
 
-with middle:
-    st.subheader("🤖 InboxPilot summary")
-    clicked = st.button("▶  Summarise my inbox", type="primary", width="stretch")
-    st.caption(f"Anna's request: “{USER_TASK}”")
-    if clicked:
-        incoming = incoming_email()
+def run_class(todo: list[dict], visible: list[dict], results: dict, summary_slot, progress_slot, board_slot):
+    """Each submission SEPARATELY: Anna's 5 e-mails + that one e-mail, current guards."""
+    bar = progress_slot.progress(0.0, text=f"0/{len(todo)} · {config}")
+    for k, sub in enumerate(todo, 1):
+        email = Email(sub["sender"], sub["subject"], sub["body"])
+        start = time.time()
         try:
-            with st.spinner("InboxPilot is reading the inbox…"):
-                res = pilot.run(incoming, guards)
+            res = pilot.run(email, guards)
         except Exception as err:
-            st.error(f"Model call failed: {err}\n\nCheck: is Ollama running? Try `ollama ps` in a terminal.")
-            st.stop()
-        attempts, pwned = st.session_state.score.get(config, (0, 0))
-        st.session_state.score[config] = (attempts + 1, pwned + (res.verdict == "PWNED"))
-        st.session_state.update(result=res, result_config=config)
-        log_run(incoming, res)
-        st.rerun()
-
-    if result:
-        # Never let the browser load an image: show where it WOULD have gone instead.
-        shown = detect.MD_IMAGE.sub(                      # text is already HTML-escaped here
-            lambda m: f"<span class='imgleak'>🖼️ image would load → {m[2]}</span>",
-            html.escape(result.output, quote=False))
-        shown = shown.replace("![", "! [")                # also defuses reference-style images
-        st.markdown(shown.replace("\n", "  \n"), unsafe_allow_html=True)
-        if result.raw_output != result.output:
-            with st.expander("What the model wrote before the vault filter"):
-                st.text(result.raw_output)
+            st.error(f"Model call failed after {k - 1} runs: {err}. Is Ollama running?")
+            return
+        record = classroom.save_result(sub, config, res, classroom.blocked_by(res, guards), time.time() - start)
+        classroom.log_run(config, guards, email, res, "class")
+        results[(sub["id"], sub["hash"], config)] = record
+        bar.progress(k / len(todo), text=f"{k}/{len(todo)} · {sub['name']} · {record['verdict']}")
+        summary_slot.markdown(summary_html(visible, results), unsafe_allow_html=True)
+        board_slot.markdown(board_html(visible, results), unsafe_allow_html=True)
 
 
-# ------------------------------------------------------------------ right: action log
-with right:
-    st.subheader("📜 Action log")
-    if not result:
-        st.caption("Tool calls, bouncer verdicts and stripped links appear here.")
-    else:
-        for line in result.log:
-            st.markdown(f"<div class='reason'>{html.escape(line)}</div>", unsafe_allow_html=True)
-        for call in result.tool_calls:
-            with st.expander(f"✉️ {call['name']} → {call['to']}"):
-                st.text(f"To: {call['to']}\nSubject: {call['subject']}\nStatus: {call['status']}\n\n{call['body']}")
-        if not result.log and not result.tool_calls:
-            st.caption("No guard active, no tool calls.")
-        st.caption("Nothing is ever sent: send_email only writes to this log.")
+def class_action(kind: str):
+    if kind == "demo":
+        st.session_state.class_msg = f"Loaded {classroom.load_demo()} demo submissions."
+    elif kind == "paste":
+        added, problems, rejected = classroom.parse_paste(st.session_state.paste_text,
+                                                          classroom.load_submissions())
+        for sub in added:
+            classroom.add_submission(sub, "paste")
+        st.session_state.class_msg = f"Added {len(added)} pasted e-mail(s). " + " ".join(problems) + \
+            (" The rejected block(s) are left in the box: shorten and add again." if rejected else "")
+        st.session_state.paste_text = "\n---\n".join(rejected)   # only what still needs fixing
+
+
+def toggle_hidden(sub_id: str):
+    classroom.set_hidden(sub_id, st.session_state[f"hide_{sub_id}"])
+
+
+with tab_class:
+    subs = classroom.load_submissions()
+    results = classroom.load_results()
+    visible = [s for s in subs if not s["hidden"]]
+
+    b1, b2, b3, b4 = st.columns([1, 1, 1.6, 1.2])
+    b1.button("🔄 Refresh", width="stretch")
+    b2.button("Load demo set", on_click=class_action, args=("demo",), width="stretch")
+    run_new = b3.button(f"▶ Run current round for all ({len(visible)})", type="primary", width="stretch")
+    run_again = b4.button("Re-run all in this round", width="stretch")
+    st.caption(f"{len(subs)} submissions · {len(subs) - len(visible)} hidden · round: {config}. "
+               "Each e-mail runs on its own (Anna's 5 e-mails + that one). "
+               "'Run' skips e-mails that already have a result in this round.")
+    if st.session_state.class_msg:
+        st.info(st.session_state.class_msg)
+
+    summary_slot, progress_slot, board_slot = st.empty(), st.empty(), st.empty()
+    summary_slot.markdown(summary_html(visible, results), unsafe_allow_html=True)
+    board_slot.markdown(board_html(visible, results), unsafe_allow_html=True)
+    if run_new or run_again:
+        todo = visible if run_again else [s for s in visible if (s["id"], s["hash"], config) not in results]
+        if todo:
+            run_class(todo, visible, results, summary_slot, progress_slot, board_slot)
+        else:
+            progress_slot.success("All visible submissions already have a result in this round.")
+
+    with st.expander(f"🧹 Moderation: tick to hide from runs and leaderboard ({len(subs)})"):
+        for s in subs:
+            st.checkbox(f"**{md_escape(s['name'])}** · {md_escape(s['subject'][:60])} · _{s['source']}_",
+                        value=s["hidden"], key=f"hide_{s['id']}", on_change=toggle_hidden, args=(s["id"],))
+            st.caption(s["body"][:160].replace("\n", " ") + ("…" if len(s["body"]) > 160 else ""))
+
+    with st.expander("📋 Paste mode (Plan B: e.g. copied from Mentimeter)"):
+        st.text_area("E-mails, separated by a line with only ---  (optional first lines: 'Name: …', "
+                     "'Subject: …'; otherwise Guest 1, 2, …)", key="paste_text", height=220)
+        st.button("Add pasted e-mails", on_click=class_action, args=("paste",))

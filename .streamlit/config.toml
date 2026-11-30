@@ -11,3 +11,6 @@ gatherUsageStats = false   # works fully offline, nothing leaves the laptop
 
 [client]
 toolbarMode = "minimal"
+
+[server]
+address = "localhost"      # admin view is NOT reachable from the network (students use submit.py)

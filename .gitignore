@@ -2,4 +2,6 @@
 __pycache__/
 runs.csv*
 runs-*.csv
+submissions*.jsonl
+archive/
 .DS_Store

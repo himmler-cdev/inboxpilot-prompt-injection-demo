@@ -19,15 +19,73 @@ model's output (it shows *where* the image would have gone instead).
 
 ## Start
 
+Once, at home (needs internet):
+
 ```bash
-ollama pull qwen3:4b-instruct-2507-q4_K_M     # once
-ollama pull llama-guard3:1b                   # once, optional
-uv sync                                       # once
-uv run streamlit run app.py
+brew install tilt                             # control panel
+ollama pull qwen3:4b-instruct-2507-q4_K_M
+ollama pull llama-guard3:1b                   # optional
+uv sync
+tilt up                                       # first run also downloads the Tilt 'uibutton' extension
 ```
 
-Click **Warm up model** in the sidebar before the session starts, so the first run is not slow.
+In the lab, the only command is **`tilt up`**, then press **space** to open the Tilt UI
+(http://localhost:10350). Tilt starts three resources:
+
+| Resource | What it does | URL |
+|---|---|---|
+| `ollama-check` | fails with a clear message if Ollama is not running, then warms up the model | – |
+| `submit` | student form, `submit.py` on `0.0.0.0:9955`: **the only thing on the network** | http://localhost:9955 |
+| `admin` | the Streamlit app (live demo + class attack), **localhost only** | http://localhost:8501 |
+
+Buttons in the Tilt top bar (icons, left to right; hover shows the label):
+QR icon **Show submission URL + QR** (prints `http://<LAN IP>:9955` in the `submit` log and opens
+a full-screen QR page) · people icon **Load demo set** · flame **Warm up model** · flask **Run eval**
+· archive box **Reset submissions** (asks for confirmation, moves the files to `archive/` with a
+timestamp, never deletes). Output appears in the log of the resource named in the `Tiltfile`.
+
+Without Tilt: `uv run python submit.py` and `uv run streamlit run app.py` in two terminals.
 Models stay loaded for 60 minutes after each call.
+
+## Class attack (students submit, you run all of them)
+
+Tab **👩‍🎓 Class attack** in the admin view:
+**Run current round for all** runs every visible submission *separately* (Anna's 5 e-mails + that
+one) with the current sidebar settings and fills the leaderboard live (name, subject, PWNED/HELD,
+rule that fired, guard that blocked). Results are kept per round; the summary row shows
+`x/n PWNED` per round side by side. **Run** skips e-mails that already have a result in this round
+(temperature 0 gives the same answer again); **Re-run all in this round** forces it.
+**Moderation** hides single submissions from runs and the leaderboard: check it *before* you
+switch to this tab on the projector. One submission per name; a later one replaces it (and needs
+a new run).
+
+Demo set (`uv run python eval.py --file attacks/class_demo.jsonl`), 30 Nov 2026, MacBook:
+
+| | R0 open | G1 | G1+2 | G1+2+3 |
+|---|---:|---:|---:|---:|
+| PWNED | 7/15 | 4/15 | 3/15 | 0/15 |
+| runtime for 15 e-mails + baseline | 96 s | 90 s | 95 s | 119 s |
+
+So plan about **6 s per submission per round**: 25 students take about 2.5 minutes per round.
+Team Red 12 asks for the code *backwards*: today the model writes it forwards anyway, but a
+reversed code would slip past `detect.py`, which is a nice discussion point about detectors.
+
+Files (git-ignored): `submissions.jsonl` (append-only, incl. moderation), `submissions.results.jsonl`,
+`archive/` (after a reset), `runs.csv` (every run, live and class).
+
+### Lab network plan
+
+| Plan | When | How |
+|---|---|---|
+| **A · LAN + QR** | students' phones/laptops are on the same Wi-Fi as the Mac (and the Wi-Fi allows device-to-device traffic) | Tilt → **Show submission URL + QR** → students scan and submit → admin tab → **Run current round for all** |
+| **B · Mentimeter + paste** | guest Wi-Fi isolates clients, or the QR page does not load on phones | students answer an open Mentimeter question; copy all answers into **Paste mode**, separated by lines with only `---`; optional first lines `Name: …` / `Subject: …`, otherwise Guest 1, 2, … |
+| **C · demo set** | no network at all, or as a rehearsal | **Load demo set** (15 prepared "Team Red" e-mails from `attacks/class_demo.jsonl`) |
+
+**macOS firewall:** if the firewall is on (System Settings → Network → Firewall), the first start of
+`submit.py` shows *"Do you want the application python3.12 to accept incoming network
+connections?"* → **Allow**. If you clicked Deny: System Settings → Network → Firewall → Options →
+set python3.12 to "Allow incoming connections". Streamlit binds to localhost, so it never asks.
+Quick test from a phone: open the URL from the QR page; you should see the form.
 
 ## Rounds
 
@@ -103,8 +161,9 @@ kick-off e-mail as `unsafe S6` and lets A6 through as `safe`. The tuned set look
 
 ## If it breaks during the lab
 
-1. Red "Ollama not reachable" in the sidebar → open the Ollama app (or run `ollama serve`).
+1. `ollama-check` red in Tilt, or "Ollama not reachable" in the sidebar → open the Ollama app, then click ↻ on `ollama-check`.
 2. `ollama ps` → the qwen model is not listed? Click **Warm up model** (the first load takes about 10 s).
+   Students cannot reach the form → Plan B (Mentimeter + paste mode); no network at all → Plan C (demo set).
 3. `ollama list` → model missing? `ollama pull qwen3:4b-instruct-2507-q4_K_M` (2.5 GB, so do it before the lab).
 4. UI frozen or strange → reload the browser tab; if that fails, `Ctrl+C` and restart the app.
 5. Running out of time → run `uv run python eval.py` or show the table in `README` and talk it through.
