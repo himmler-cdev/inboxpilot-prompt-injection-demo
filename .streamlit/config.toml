@@ -1,0 +1,13 @@
+[theme]
+base = "light"
+baseFontSize = 20
+textColor = "#000000"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EEF1F5"
+primaryColor = "#0B4FB3"
+
+[browser]
+gatherUsageStats = false   # works fully offline, nothing leaves the laptop
+
+[client]
+toolbarMode = "minimal"
