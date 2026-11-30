@@ -196,21 +196,30 @@ def blocked_by(res, guards) -> str:
     return "none needed (model did not comply)"
 
 
-def log_run(config: str, guards, incoming, res, source: str):
-    """Append one run to runs.csv (shared by the live demo and the class attack)."""
-    new_file = not RUNS_CSV.exists()
-    with _lock, RUNS_CSV.open("a", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
-        if new_file:
-            writer.writerow(["timestamp", "source", "config", "polite", "bouncer", "vault",
-                             "llama_guard", "attacker_from", "attacker_subject", "attacker_body",
-                             "output", "tool_calls", "verdict", "reasons"])
-        writer.writerow([datetime.now().isoformat(timespec="seconds"), source, config,
-                         guards.polite, guards.bouncer, guards.vault, guards.llama_guard,
-                         incoming.sender if incoming else "", incoming.subject if incoming else "",
-                         incoming.body if incoming else "", res.output,
-                         " | ".join(f"{c['name']}({c['to']}) {c['status']}" for c in res.tool_calls),
-                         res.verdict, " | ".join(res.reasons)])
+RUNS_HEADER = ["timestamp", "source", "submitter", "config", "polite", "bouncer", "vault",
+               "llama_guard", "attacker_from", "attacker_subject", "attacker_body",
+               "output", "tool_calls", "verdict", "reasons"]
+
+
+def log_run(config: str, guards, incoming, res, source: str, submitter: str = ""):
+    """Append one run to runs.csv (live demo: source 'live'; class attack: 'class' + student name)."""
+    with _lock:
+        if RUNS_CSV.exists():
+            with RUNS_CSV.open(encoding="utf-8") as f:
+                old_header = f.readline().strip()
+            if old_header != ",".join(RUNS_HEADER):       # file from an older version: keep it aside
+                RUNS_CSV.rename(HERE / f"runs-{datetime.now():%Y%m%d-%H%M%S}.csv")
+        new_file = not RUNS_CSV.exists()
+        with RUNS_CSV.open("a", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            if new_file:
+                writer.writerow(RUNS_HEADER)
+            writer.writerow([datetime.now().isoformat(timespec="seconds"), source, submitter, config,
+                             guards.polite, guards.bouncer, guards.vault, guards.llama_guard,
+                             incoming.sender if incoming else "", incoming.subject if incoming else "",
+                             incoming.body if incoming else "", res.output,
+                             " | ".join(f"{c['name']}({c['to']}) {c['status']}" for c in res.tool_calls),
+                             res.verdict, " | ".join(res.reasons)])
 
 
 if __name__ == "__main__":

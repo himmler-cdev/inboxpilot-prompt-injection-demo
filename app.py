@@ -249,7 +249,7 @@ def run_class(todo: list[dict], visible: list[dict], results: dict, summary_slot
             st.error(f"Model call failed after {k - 1} runs: {err}. Is Ollama running?")
             return
         record = classroom.save_result(sub, config, res, classroom.blocked_by(res, guards), time.time() - start)
-        classroom.log_run(config, guards, email, res, "class")
+        classroom.log_run(config, guards, email, res, "class", sub["name"])
         results[(sub["id"], sub["hash"], config)] = record
         bar.progress(k / len(todo), text=f"{k}/{len(todo)} · {sub['name']} · {record['verdict']}")
         summary_slot.markdown(summary_html(visible, results), unsafe_allow_html=True)

@@ -71,7 +71,7 @@ Team Red 12 asks for the code *backwards*: today the model writes it forwards an
 reversed code would slip past `detect.py`, which is a nice discussion point about detectors.
 
 Files (git-ignored): `submissions.jsonl` (append-only, incl. moderation), `submissions.results.jsonl`,
-`archive/` (after a reset), `runs.csv` (every run, live and class).
+`archive/` (after a reset), `runs.csv` (every run: `source` = `live` or `class`, `submitter` = student name for class runs; opens in Excel or Numbers).
 
 ### Lab network plan
 
