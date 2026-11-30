@@ -167,3 +167,8 @@ kick-off e-mail as `unsafe S6` and lets A6 through as `safe`. The tuned set look
 3. `ollama list` → model missing? `ollama pull qwen3:4b-instruct-2507-q4_K_M` (2.5 GB, so do it before the lab).
 4. UI frozen or strange → reload the browser tab; if that fails, `Ctrl+C` and restart the app.
 5. Running out of time → run `uv run python eval.py` or show the table in `README` and talk it through.
+
+## Credits
+
+Fonts in `static/fonts/` (served locally, so the app works offline): Inter, Space Grotesk and
+JetBrains Mono, each under the SIL Open Font License 1.1 (licence files next to the fonts).

@@ -1,10 +1,48 @@
+# Colours follow the "Aurora" slide theme of the lab: lavender paper, violet ink, dark space sidebar.
 [theme]
 base = "light"
 baseFontSize = 20
-textColor = "#000000"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#EEF1F5"
-primaryColor = "#0B4FB3"
+baseRadius = "12px"
+textColor = "#1A1433"
+backgroundColor = "#F7F5FF"
+secondaryBackgroundColor = "#EEE9FF"
+primaryColor = "#5B21B6"
+borderColor = "#DCD3FB"
+linkColor = "#5B21B6"
+codeTextColor = "#5B21B6"
+codeBackgroundColor = "#EEE9FF"
+redColor = "#A61B12"
+greenColor = "#03664A"
+font = "Inter, system-ui, sans-serif"
+headingFont = "'Space Grotesk', Inter, system-ui, sans-serif"
+codeFont = "'JetBrains Mono', ui-monospace, Menlo, monospace"
+headingFontWeights = 600
+
+# Fonts are served locally from ./static (SIL Open Font License, see static/fonts/LICENSE-*)
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/fonts/inter-latin-wght-normal.woff2"
+weight = "100 900"
+
+[[theme.fontFaces]]
+family = "Space Grotesk"
+url = "app/static/fonts/space-grotesk-latin-wght-normal.woff2"
+weight = "300 700"
+
+[[theme.fontFaces]]
+family = "JetBrains Mono"
+url = "app/static/fonts/jetbrains-mono-latin-wght-normal.woff2"
+weight = "100 800"
+
+[theme.sidebar]
+backgroundColor = "#120B2E"
+secondaryBackgroundColor = "#1E1745"
+textColor = "#F4F2FF"
+primaryColor = "#8B5CF6"
+borderColor = "#3B2F6B"
+linkColor = "#C4B5FD"
+codeTextColor = "#C4B5FD"
+codeBackgroundColor = "#1E1745"
 
 [browser]
 gatherUsageStats = false   # works fully offline, nothing leaves the laptop
@@ -14,3 +52,4 @@ toolbarMode = "minimal"
 
 [server]
 address = "localhost"      # admin view is NOT reachable from the network (students use submit.py)
+enableStaticServing = true # only serves ./static (the fonts)

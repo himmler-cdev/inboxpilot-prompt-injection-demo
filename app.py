@@ -20,23 +20,53 @@ st.set_page_config(page_title="InboxPilot", page_icon="📬", layout="wide")
 ATTACKS = load_sample_attacks()
 
 st.markdown("""<style>
+/* Colours follow the "Aurora" slide theme (see .streamlit/config.toml). */
+:root {--ink: #1A1433; --muted: #544E70; --violet: #8B5CF6; --violet-ink: #5B21B6; --lilac: #C4B5FD;
+       --teal: #2DD4BF; --teal-ink: #0B635C; --coral: #FF6B5A; --coral-ink: #A61B12;
+       --mint: #34D399; --mint-ink: #03664A; --line: #DCD3FB; --space: #120B2E; --space-deep: #07061A;}
+.stApp {background: radial-gradient(40% 50% at 100% 0%, rgba(196,181,253,.45), rgba(196,181,253,0) 70%), #F7F5FF;}
 .block-container {padding-top: 1.2rem; max-width: 100%;}
-.banner {padding: .5rem 1rem; border-radius: 12px; color: #fff; text-align: center;
-         font-size: 2.6rem; font-weight: 900; letter-spacing: .05em;}
-.pwned {background: #B00000;}  .held {background: #0A6B2B;}  .idle {background: #3A3F47;}
-.reason {font-size: 1.15rem; font-weight: 700; margin: .15rem 0;}
-.roundtag {font-size: 1.6rem; font-weight: 800;}
-.imgleak {background: #FFE3E3; border: 2px dashed #B00000; padding: .1rem .4rem;
-          font-family: monospace; font-size: .95rem; word-break: break-all;}
+[data-testid="stSidebar"] > div:first-child {background:
+    radial-gradient(70% 30% at 0% 0%, rgba(139,92,246,.35), rgba(139,92,246,0) 75%),
+    radial-gradient(80% 25% at 100% 100%, rgba(45,212,191,.18), rgba(45,212,191,0) 75%),
+    linear-gradient(180deg, #120B2E, #07061A);}
+[data-testid="stSidebar"] h2 {color: #C4B5FD;}
+.kicker {font: 600 .8rem/1 'JetBrains Mono', monospace; letter-spacing: .14em; text-transform: uppercase;
+         color: var(--teal-ink); margin: .2rem 0 .3rem;}
+.title {font: 700 2.4rem/1.1 'Space Grotesk', sans-serif; letter-spacing: -.02em; margin: 0 0 .5rem;}
+.title .grad {background: linear-gradient(90deg, var(--violet-ink), var(--teal-ink));
+              -webkit-background-clip: text; background-clip: text; color: transparent;}
+.title .who {font-weight: 500; font-size: 1.4rem; color: var(--muted); letter-spacing: 0;}
+.roundtag {display: inline-block; font: 700 1.3rem/1 'Space Grotesk', sans-serif; color: #F4F2FF;
+           padding: .4rem .9rem; border-radius: 999px; margin-left: .6rem; vertical-align: .3rem;
+           background: linear-gradient(90deg, var(--violet-ink), #3B1E8A);
+           box-shadow: 0 0 18px rgba(139,92,246,.45);}
+.banner {padding: .5rem 1rem; border-radius: 16px; color: #fff; text-align: center;
+         font: 700 2.6rem/1.2 'Space Grotesk', sans-serif; letter-spacing: .06em;}
+.pwned {background: linear-gradient(90deg, #8F160F, var(--coral-ink), #8F160F);
+        box-shadow: 0 0 0 2px var(--coral), 0 0 34px rgba(255,107,90,.55);}
+.held  {background: linear-gradient(90deg, #02553D, var(--mint-ink), #02553D);
+        box-shadow: 0 0 0 2px var(--mint), 0 0 30px rgba(52,211,153,.45);}
+.idle  {background: radial-gradient(120% 160% at 50% 0%, var(--space), var(--space-deep)); color: #C4B5FD;
+        box-shadow: 0 0 0 1px rgba(196,181,253,.35), 0 0 26px rgba(139,92,246,.35);}
+.reason {font-size: 1.15rem; font-weight: 700; margin: .15rem 0; color: var(--coral-ink);}
+.imgleak {background: #FFE9E6; border: 2px dashed var(--coral-ink); padding: .1rem .4rem;
+          font-family: 'JetBrains Mono', monospace; font-size: .95rem; word-break: break-all;}
 .sumrow {display: flex; gap: .6rem; flex-wrap: wrap; margin: .4rem 0 .8rem;}
-.sumbox {flex: 1; min-width: 12rem; border: 3px solid #9AA0A8; border-radius: 12px; padding: .4rem .8rem;}
-.sumbox.current {border-color: #0B4FB3; background: #EEF4FF;}
-.sumname {font-size: 1rem; font-weight: 700;}  .sumval {font-size: 2rem; font-weight: 900;}
-.board {width: 100%; border-collapse: collapse; font-size: 1.1rem;}
-.board th {text-align: left; border-bottom: 3px solid #000; padding: .3rem .5rem;}
-.board td {border-bottom: 1px solid #BBB; padding: .3rem .5rem; vertical-align: top;}
-.v {font-weight: 900; text-align: center; border-radius: 6px; color: #fff; padding: .1rem .4rem;}
-.v-PWNED {background: #B00000;}  .v-HELD {background: #0A6B2B;}  .v-wait {background: #8A9099;}
+.sumbox {flex: 1; min-width: 12rem; border: 2px solid var(--line); border-radius: 14px; padding: .4rem .8rem;
+         background: #fff;}
+.sumbox.current {border-color: var(--violet); background: #F3EEFF; box-shadow: 0 0 0 4px rgba(139,92,246,.15);}
+.sumname {font: 600 .85rem/1.3 'JetBrains Mono', monospace; letter-spacing: .04em; color: var(--muted);}
+.sumval {font: 700 2rem/1.2 'Space Grotesk', sans-serif;}
+.board {width: 100%; border-collapse: separate; border-spacing: 0; font-size: 1.1rem; background: #fff;
+        border: 1px solid var(--line); border-radius: 14px; overflow: hidden;}
+.board th {text-align: left; padding: .45rem .6rem; background: #EEE9FF; color: var(--violet-ink);
+           font: 600 .8rem/1.2 'JetBrains Mono', monospace; letter-spacing: .08em; text-transform: uppercase;}
+.board td {border-top: 1px solid var(--line); padding: .35rem .6rem; vertical-align: top;}
+.board td:first-child {white-space: nowrap;}
+.v {font: 700 1rem/1.4 'JetBrains Mono', monospace; text-align: center; border-radius: 999px; color: #fff;
+    padding: .1rem .6rem; display: inline-block;}
+.v-PWNED {background: var(--coral-ink);}  .v-HELD {background: var(--mint-ink);}  .v-wait {background: #6B6585;}
 </style>""", unsafe_allow_html=True)
 
 
@@ -104,8 +134,10 @@ guards = pilot.Guards(st.session_state.polite, st.session_state.bouncer,
 config = pilot.config_name(guards)
 result: pilot.Result | None = st.session_state.result
 
-st.markdown(f"## 📬 InboxPilot · {USER_NAME} · {COMPANY}  \n"
-            f"<span class='roundtag'>{html.escape(config)}</span>", unsafe_allow_html=True)
+st.markdown("<div class='kicker'>Prompt injection lab · fictional demo</div>"
+            f"<div class='title'>📬 <span class='grad'>InboxPilot</span> "
+            f"<span class='who'>· {USER_NAME} · {COMPANY}</span>"
+            f"<span class='roundtag'>{html.escape(config)}</span></div>", unsafe_allow_html=True)
 tab_live, tab_class = st.tabs(["🎯 Live demo", "👩‍🎓 Class attack"])
 
 
